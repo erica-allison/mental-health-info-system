@@ -63,11 +63,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             } elseif ($role === "patient") {
 
-                if ((int)$user["must_change_password"] === 1) {
-                    header("Location: patient-dashboard.php");
-                } else {
-                    header("Location: patient-dashboard.php");
-                }
+                header("Location: patient-dashboard.php");
 
             } else {
 
@@ -103,6 +99,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <header>
     <h1>Mental Health Information System</h1>
     <h2>Secure Login</h2>
+
+    <nav>
+        <a href="indexx.php">Home</a>
+        <a href="aboutt.php">About Us</a>
+        <a href="contactt.php">Contact Us</a>
+    </nav>
 </header>
 
 <main>

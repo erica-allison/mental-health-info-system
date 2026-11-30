@@ -1,4 +1,3 @@
-
 <?php
 require_once "config/database.php";
 require_once "config/session.php";
@@ -33,6 +32,7 @@ $patients = $conn->query(
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -159,11 +159,23 @@ $patients = $conn->query(
     </section>
 
     <section>
+        <h2>Contact Messages</h2>
+
+        <p>
+            View enquiries, questions and feedback submitted
+            through the contact form.
+        </p>
+
+        <a href="manage-messages.php">View Contact Messages</a>
+    </section>
+
+    <section>
         <h2>Administrator Responsibilities</h2>
 
         <ul>
             <li>Manage doctor accounts.</li>
             <li>Oversee patient accounts.</li>
+            <li>View contact messages and enquiries.</li>
             <li>Maintain system security.</li>
             <li>Ensure patient information remains confidential.</li>
         </ul>

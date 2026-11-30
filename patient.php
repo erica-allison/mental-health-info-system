@@ -2,6 +2,7 @@
 require_once "config/database.php";
 require_once "config/session.php";
 
+// Allow doctors only
 if (!isset($_SESSION["user_id"]) || ($_SESSION["role"] ?? "") !== "doctor") {
     header("Location: login.php");
     exit();
@@ -14,6 +15,7 @@ $emailForCredentials = "";
 
 // Register a new patient and, if provided, their initial appointment.
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["register_patient"])) {
+
     $id = trim($_POST["patient_id"] ?? "");
     $name = trim($_POST["fullname"] ?? "");
     $dob = $_POST["dob"] ?? "";
@@ -28,17 +30,39 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["register_patient"])) 
     $assessment = trim($_POST["assessment"] ?? "");
     $treatment = trim($_POST["treatment"] ?? "");
 
-    if ($id === "" || $name === "" || $emailForCredentials === "" || !filter_var($emailForCredentials, FILTER_VALIDATE_EMAIL)) {
+    if (
+        $id === "" ||
+        $name === "" ||
+        $emailForCredentials === "" ||
+        !filter_var($emailForCredentials, FILTER_VALIDATE_EMAIL)
+    ) {
         $message = "Please enter the required patient details and a valid email address.";
+
+    } elseif (
+        $appointmentDate !== "" &&
+        (
+            strtotime($appointmentDate) === false ||
+            $appointmentDate < date("Y-m-d")
+        )
+    ) {
+        $message = "Please select a valid appointment date that is not in the past.";
+
     } else {
-        $check = $conn->prepare("SELECT patient_id FROM patients WHERE patient_id = ? OR email = ?");
+
+        $check = $conn->prepare(
+            "SELECT patient_id FROM patients WHERE patient_id = ? OR email = ?"
+        );
+
         $check->bind_param("ss", $id, $emailForCredentials);
         $check->execute();
         $check->store_result();
 
         if ($check->num_rows > 0) {
+
             $message = "That Patient ID or email address is already registered.";
+
         } else {
+
             $temporaryPassword = bin2hex(random_bytes(6));
             $passwordHash = password_hash($temporaryPassword, PASSWORD_DEFAULT);
             $mustChangePassword = 1;
@@ -52,6 +76,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["register_patient"])) 
             $stmt = $conn->prepare($insertSql);
 
             if ($stmt) {
+
                 $stmt->bind_param(
                     "ssssssssssssi",
                     $id,
@@ -70,10 +95,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["register_patient"])) 
                 );
 
                 if ($stmt->execute()) {
+
                     $registeredPatientId = $id;
                     $message = "Patient registered successfully!";
 
                     if ($appointmentDate !== "") {
+
                         $appointmentStatus = "Scheduled";
                         $appointmentNotes = "Initial appointment";
 
@@ -84,6 +111,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["register_patient"])) 
                         $appointmentStmt = $conn->prepare($appointmentSql);
 
                         if ($appointmentStmt) {
+
                             $appointmentStmt->bind_param(
                                 "ssss",
                                 $id,
@@ -97,17 +125,22 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["register_patient"])) 
                             }
 
                             $appointmentStmt->close();
+
                         } else {
                             $message .= " However, the appointment query could not be prepared.";
                         }
                     }
+
                 } else {
+
                     $message = "Patient registration failed. Please check the details and try again.";
                     $temporaryPassword = "";
                 }
 
                 $stmt->close();
+
             } else {
+
                 $message = "The patient registration query could not be prepared.";
                 $temporaryPassword = "";
             }
@@ -119,6 +152,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["register_patient"])) 
 
 // Update an existing patient's details and optionally reschedule their earliest upcoming appointment.
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["update_patient"])) {
+
     $updateId = trim($_POST["patient_id"] ?? "");
     $newPhone = trim($_POST["phone"] ?? "");
     $newHistory = trim($_POST["medical_history"] ?? "");
@@ -132,6 +166,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["update_patient"])) {
     $updateStmt = $conn->prepare($updateSql);
 
     if ($updateStmt) {
+
         $updateStmt->bind_param(
             "ssss",
             $newPhone,
@@ -140,70 +175,95 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["update_patient"])) {
             $updateId
         );
 
-        if ($updateStmt->execute() && $updateStmt->affected_rows >= 0) {
+        if ($updateStmt->execute()) {
+
             $message = "Patient information updated successfully.";
 
             if ($newAppointment !== "") {
-                $findSql = "SELECT appointment_id
-                            FROM appointments
-                            WHERE patient_id = ?
-                            AND appointment_status = 'Scheduled'
-                            AND appointment_date >= CURDATE()
-                            ORDER BY appointment_date ASC
-                            LIMIT 1";
 
-                $findStmt = $conn->prepare($findSql);
-                $findStmt->bind_param("s", $updateId);
-                $findStmt->execute();
+                if (
+                    strtotime($newAppointment) === false ||
+                    $newAppointment < date("Y-m-d")
+                ) {
 
-                $existingAppointment = $findStmt->get_result()->fetch_assoc();
-                $findStmt->close();
+                    $message .= " Please select a valid appointment date that is not in the past.";
 
-                if ($existingAppointment) {
-                    $appointmentId = (int)$existingAppointment["appointment_id"];
-
-                    $changeSql = "UPDATE appointments
-                                  SET appointment_date = ?
-                                  WHERE appointment_id = ?";
-
-                    $changeStmt = $conn->prepare($changeSql);
-                    $changeStmt->bind_param("si", $newAppointment, $appointmentId);
-
-                    if ($changeStmt->execute()) {
-                        $message .= " The upcoming appointment date was updated.";
-                    } else {
-                        $message .= " The appointment date could not be updated.";
-                    }
-
-                    $changeStmt->close();
                 } else {
-                    $message .= " No upcoming scheduled appointment was found to reschedule. Use the Schedule Appointment section to create one.";
+
+                    $findSql = "SELECT appointment_id
+                                FROM appointments
+                                WHERE patient_id = ?
+                                AND appointment_status = 'Scheduled'
+                                AND appointment_date >= CURDATE()
+                                ORDER BY appointment_date ASC
+                                LIMIT 1";
+
+                    $findStmt = $conn->prepare($findSql);
+                    $findStmt->bind_param("s", $updateId);
+                    $findStmt->execute();
+
+                    $existingAppointment = $findStmt->get_result()->fetch_assoc();
+                    $findStmt->close();
+
+                    if ($existingAppointment) {
+
+                        $appointmentId = (int)$existingAppointment["appointment_id"];
+
+                        $changeSql = "UPDATE appointments
+                                      SET appointment_date = ?
+                                      WHERE appointment_id = ?";
+
+                        $changeStmt = $conn->prepare($changeSql);
+                        $changeStmt->bind_param("si", $newAppointment, $appointmentId);
+
+                        if ($changeStmt->execute()) {
+                            $message .= " The upcoming appointment date was updated.";
+                        } else {
+                            $message .= " The appointment date could not be updated.";
+                        }
+
+                        $changeStmt->close();
+
+                    } else {
+
+                        $message .= " No upcoming scheduled appointment was found to reschedule. Use the Schedule Appointment section to create one.";
+                    }
                 }
             }
+
         } else {
+
             $message = "Patient information update failed.";
         }
 
         $updateStmt->close();
+
     } else {
+
         $message = "The patient update query could not be prepared.";
     }
 }
 
 // Schedule a new appointment for an already registered patient.
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["schedule_appointment"])) {
+
     $appointmentPatientId = trim($_POST["appointment_patient_id"] ?? "");
     $newAppointmentDate = $_POST["appointment_date"] ?? "";
     $appointmentNotes = trim($_POST["appointment_notes"] ?? "");
 
     if ($appointmentPatientId === "" || $newAppointmentDate === "") {
+
         $message = "Please enter a Patient ID and select an appointment date.";
+
     } elseif (
         strtotime($newAppointmentDate) === false ||
         $newAppointmentDate < date("Y-m-d")
     ) {
+
         $message = "Please select a valid appointment date that is not in the past.";
+
     } else {
+
         $checkPatient = $conn->prepare(
             "SELECT patient_id FROM patients WHERE patient_id = ?"
         );
@@ -215,8 +275,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["schedule_appointment"
         $checkPatient->close();
 
         if (!$patientExists) {
+
             $message = "Patient not found. Please check the Patient ID.";
+
         } else {
+
             $appointmentStatus = "Scheduled";
 
             $insertAppointmentSql = "INSERT INTO appointments
@@ -226,6 +289,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["schedule_appointment"
             $insertAppointment = $conn->prepare($insertAppointmentSql);
 
             if ($insertAppointment) {
+
                 $insertAppointment->bind_param(
                     "ssss",
                     $appointmentPatientId,
@@ -241,7 +305,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["schedule_appointment"
                 }
 
                 $insertAppointment->close();
+
             } else {
+
                 $message = "The appointment query could not be prepared.";
             }
         }
@@ -282,7 +348,7 @@ while ($row = $patientResult->fetch_assoc()) {
 
 $patientQuery->close();
 
-// Load upcoming appointments.
+// Load upcoming scheduled appointments.
 $upcomingAppointments = [];
 
 $appointmentsSql = "SELECT
@@ -296,6 +362,7 @@ $appointmentsSql = "SELECT
                     INNER JOIN patients
                     ON patients.patient_id = appointments.patient_id
                     WHERE appointments.appointment_date >= CURDATE()
+                    AND appointments.appointment_status = 'Scheduled'
                     ORDER BY appointments.appointment_date ASC";
 
 $appointmentsResult = $conn->query($appointmentsSql);
@@ -309,6 +376,7 @@ if ($appointmentsResult) {
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

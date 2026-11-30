@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -61,7 +60,7 @@
                 comments or feedback.
             </p>
 
-            <form id="contactForm" action="#" method="post">
+            <form id="contactForm" action="send-message.php" method="post">
 
                 <label for="fullname">Full Name:</label>
                 <br>

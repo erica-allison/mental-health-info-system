@@ -1,8 +1,8 @@
-
 <?php
 require_once "config/database.php";
 require_once "config/session.php";
 
+// Allow administrators only
 if (!isset($_SESSION["user_id"]) || ($_SESSION["role"] ?? "") !== "admin") {
     header("Location: login.php");
     exit();
@@ -18,14 +18,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $password = $_POST["password"] ?? "";
 
     if ($fullName === "" || $email === "" || $password === "") {
+
         $message = "Please fill in all fields.";
         $messageType = "error";
 
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+
         $message = "Please enter a valid email address.";
         $messageType = "error";
 
     } elseif (strlen($password) < 8) {
+
         $message = "Password must contain at least 8 characters.";
         $messageType = "error";
 
@@ -35,45 +38,69 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             "SELECT doctor_id FROM doctors WHERE email = ?"
         );
 
-        $check->bind_param("s", $email);
-        $check->execute();
-        $existingDoctor = $check->get_result();
+        if ($check) {
 
-        if ($existingDoctor->num_rows > 0) {
-            $message = "A doctor with this email already exists.";
-            $messageType = "error";
+            $check->bind_param("s", $email);
+            $check->execute();
+            $existingDoctor = $check->get_result();
+
+            if ($existingDoctor->num_rows > 0) {
+
+                $message = "A doctor with this email already exists.";
+                $messageType = "error";
+
+            } else {
+
+                $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+
+                $stmt = $conn->prepare(
+                    "INSERT INTO doctors (full_name, email, password_hash)
+                     VALUES (?, ?, ?)"
+                );
+
+                if ($stmt) {
+
+                    $stmt->bind_param(
+                        "sss",
+                        $fullName,
+                        $email,
+                        $passwordHash
+                    );
+
+                    if ($stmt->execute()) {
+
+                        $message = "Doctor account created successfully.";
+                        $messageType = "success";
+
+                        $_POST["full_name"] = "";
+                        $_POST["email"] = "";
+
+                    } else {
+
+                        $message = "Unable to create doctor account.";
+                        $messageType = "error";
+                    }
+
+                    $stmt->close();
+
+                } else {
+
+                    $message = "The doctor registration query could not be prepared.";
+                    $messageType = "error";
+                }
+            }
+
+            $check->close();
 
         } else {
 
-            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-
-            $stmt = $conn->prepare(
-                "INSERT INTO doctors (full_name, email, password_hash)
-                 VALUES (?, ?, ?)"
-            );
-
-            $stmt->bind_param(
-                "sss",
-                $fullName,
-                $email,
-                $passwordHash
-            );
-
-            if ($stmt->execute()) {
-                $message = "Doctor account created successfully.";
-                $messageType = "success";
-            } else {
-                $message = "Unable to create doctor account.";
-                $messageType = "error";
-            }
-
-            $stmt->close();
+            $message = "The doctor verification query could not be prepared.";
+            $messageType = "error";
         }
-
-        $check->close();
     }
 }
 
+// Retrieve registered doctors
 $doctors = $conn->query(
     "SELECT doctor_id, full_name, email, created_at
      FROM doctors
@@ -110,27 +137,34 @@ $doctors = $conn->query(
         <h2>Create Doctor Account</h2>
 
         <?php if ($message !== ""): ?>
-            <p><?php echo htmlspecialchars($message); ?></p>
+            <p class="<?php echo htmlspecialchars($messageType); ?>">
+                <?php echo htmlspecialchars($message); ?>
+            </p>
         <?php endif; ?>
 
         <form method="POST" action="manage-doctors.php">
 
             <label for="full_name">Doctor's Full Name:</label>
             <br>
+
             <input type="text" id="full_name" name="full_name"
-                required value="<?php echo htmlspecialchars($_POST["full_name"] ?? ""); ?>">
+                required
+                value="<?php echo htmlspecialchars($_POST["full_name"] ?? ""); ?>">
 
             <br><br>
 
             <label for="email">Email Address:</label>
             <br>
+
             <input type="email" id="email" name="email"
-                required value="<?php echo htmlspecialchars($_POST["email"] ?? ""); ?>">
+                required
+                value="<?php echo htmlspecialchars($_POST["email"] ?? ""); ?>">
 
             <br><br>
 
             <label for="password">Temporary Password:</label>
             <br>
+
             <input type="password" id="password" name="password"
                 minlength="8" required>
 
@@ -161,12 +195,25 @@ $doctors = $conn->query(
                 <?php if ($doctors && $doctors->num_rows > 0): ?>
 
                     <?php while ($doctor = $doctors->fetch_assoc()): ?>
+
                         <tr>
-                            <td><?php echo htmlspecialchars((string)$doctor["doctor_id"]); ?></td>
-                            <td><?php echo htmlspecialchars($doctor["full_name"]); ?></td>
-                            <td><?php echo htmlspecialchars($doctor["email"]); ?></td>
-                            <td><?php echo htmlspecialchars($doctor["created_at"]); ?></td>
+                            <td>
+                                <?php echo htmlspecialchars((string)$doctor["doctor_id"]); ?>
+                            </td>
+
+                            <td>
+                                <?php echo htmlspecialchars($doctor["full_name"]); ?>
+                            </td>
+
+                            <td>
+                                <?php echo htmlspecialchars($doctor["email"]); ?>
+                            </td>
+
+                            <td>
+                                <?php echo htmlspecialchars($doctor["created_at"]); ?>
+                            </td>
                         </tr>
+
                     <?php endwhile; ?>
 
                 <?php else: ?>
